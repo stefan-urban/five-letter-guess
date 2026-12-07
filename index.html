@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Fünf Buchstaben</title>
+<style>
+  :root {
+    --bg: #121213;
+    --fg: #f5f5f5;
+    --muted: #818384;
+    --border: #3a3a3c;
+    --key: #818384;
+    --correct: #538d4e;
+    --present: #b59f3b;
+    --absent: #3a3a3c;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  header {
+    width: 100%;
+    max-width: 500px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: clamp(1.05rem, 5vw, 1.5rem); margin: 0; letter-spacing: 0.03em; white-space: nowrap; }
+  header > div { display: flex; gap: 6px; }
+  header button {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--fg);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  header button:hover { border-color: var(--muted); }
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    max-width: 500px;
+    min-height: 0;
+  }
+  #board {
+    display: grid;
+    grid-template-rows: repeat(6, 1fr);
+    gap: 5px;
+    width: min(330px, 85vw, 45vh);
+    aspect-ratio: 5 / 6;
+    margin: 12px 0;
+  }
+  .row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .row.shake { animation: shake 0.5s; }
+  .tile {
+    border: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(1.4rem, 5vh, 2rem);
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .tile.filled { border-color: var(--muted); animation: pop 0.1s; }
+  .tile.correct, .tile.present, .tile.absent { border-color: transparent; }
+  .tile.correct { background: var(--correct); }
+  .tile.present { background: var(--present); }
+  .tile.absent { background: var(--absent); }
+  .tile.flip { animation: flip 0.5s ease forwards; }
+  .row.win .tile { animation: bounce 0.6s ease; }
+
+  #keyboard { width: 100%; padding: 0 6px 10px; }
+  .krow { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
+  .key {
+    flex: 1;
+    max-width: 44px;
+    height: 56px;
+    border: 0;
+    border-radius: 4px;
+    background: var(--key);
+    color: var(--fg);
+    font-size: 1rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    cursor: pointer;
+    padding: 0;
+  }
+  .key.wide { flex: 1.5; max-width: 66px; font-size: 0.75rem; }
+  .key.correct { background: var(--correct); }
+  .key.present { background: var(--present); }
+  .key.absent { background: var(--absent); }
+
+  #toast {
+    position: fixed;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--fg);
+    color: var(--bg);
+    font-weight: 700;
+    padding: 12px 16px;
+    border-radius: 6px;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #toast.show { opacity: 1; }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+  }
+  .overlay.show { display: flex; }
+  .dialog {
+    background: #1e1e1f;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 24px;
+    width: min(380px, 90vw);
+    text-align: center;
+  }
+  .dialog h2 { margin: 0 0 8px; }
+  .dialog p { line-height: 1.4; }
+  .dialog .help { text-align: left; }
+  .stats { display: flex; justify-content: space-around; margin: 16px 0; }
+  .stats div { display: flex; flex-direction: column; }
+  .stats strong { font-size: 1.8rem; }
+  .stats span { font-size: 0.75rem; color: var(--muted); }
+  .dist { text-align: left; margin: 0 0 16px; }
+  .dist .bar-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: 0.85rem; }
+  .dist .bar {
+    background: var(--absent);
+    padding: 2px 6px;
+    text-align: right;
+    min-width: 20px;
+    font-weight: 700;
+  }
+  .dist .bar.hl { background: var(--correct); }
+  .answer { font-size: 1.6rem; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; }
+  .primary {
+    background: var(--correct);
+    color: #fff;
+    border: 0;
+    border-radius: 6px;
+    padding: 12px 20px;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ex { display: flex; gap: 4px; margin: 6px 0; }
+  .ex .tile { width: 34px; height: 34px; font-size: 1.1rem; }
+
+  @keyframes pop { 50% { transform: scale(1.1); } }
+  @keyframes flip {
+    0% { transform: rotateX(0); }
+    50% { transform: rotateX(90deg); }
+    100% { transform: rotateX(0); }
+  }
+  @keyframes shake {
+    10%, 90% { transform: translateX(-2px); }
+    20%, 80% { transform: translateX(4px); }
+    30%, 50%, 70% { transform: translateX(-6px); }
+    40%, 60% { transform: translateX(6px); }
+  }
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    40% { transform: translateY(-20px); }
+    60% { transform: translateY(4px); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <button id="helpBtn" aria-label="Anleitung">?</button>
+  <h1>Fünf Buchstaben</h1>
+  <div>
+    <button id="statsBtn" aria-label="Statistik">📊</button>
+    <button id="newBtn">Neues Wort</button>
+  </div>
+</header>
+
+<main>
+  <div id="board"></div>
+</main>
+<div id="keyboard"></div>
+<div id="toast"></div>
+
+<div class="overlay" id="endOverlay">
+  <div class="dialog">
+    <h2 id="endTitle"></h2>
+    <p>Das Wort war:</p>
+    <div class="answer" id="endWord"></div>
+    <div class="stats" id="endStats"></div>
+    <div class="dist" id="endDist"></div>
+    <button class="primary" id="againBtn">Nächstes Wort</button>
+  </div>
+</div>
+
+<div class="overlay" id="statsOverlay">
+  <div class="dialog">
+    <h2>Statistik</h2>
+    <div class="stats" id="statsStats"></div>
+    <div class="dist" id="statsDist"></div>
+    <button class="primary" data-close>Schließen</button>
+  </div>
+</div>
+
+<div class="overlay" id="helpOverlay">
+  <div class="dialog help">
+    <h2>So geht's</h2>
+    <p>Errate das deutsche Wort mit fünf Buchstaben in sechs Versuchen. Umlaute und ß kommen nicht vor.</p>
+    <p>Nach jedem Versuch zeigen die Farben, wie nah du dran bist:</p>
+    <div class="ex"><div class="tile correct">T</div><div class="tile">I</div><div class="tile">S</div><div class="tile">C</div><div class="tile">H</div></div>
+    <p><b>T</b> ist im Wort und an der richtigen Stelle.</p>
+    <div class="ex"><div class="tile">B</div><div class="tile present">L</div><div class="tile">U</div><div class="tile">M</div><div class="tile">E</div></div>
+    <p><b>L</b> ist im Wort, aber an einer anderen Stelle.</p>
+    <div class="ex"><div class="tile">K</div><div class="tile">E</div><div class="tile">R</div><div class="tile absent">Z</div><div class="tile">E</div></div>
+    <p><b>Z</b> kommt im Wort nicht vor.</p>
+    <p>Du kannst beliebig viele Wörter spielen: „Neues Wort“ startet sofort eine neue Runde.</p>
+    <div style="text-align:center"><button class="primary" data-close>Los geht's</button></div>
+  </div>
+</div>
+
+<script src="words.js"></script>
+<script>
+(() => {
+  const ROWS = 6, COLS = 5;
+  const FLIP_MS = 300;
+  const LAYOUT = [
+    "qwertzuiop".split(""),
+    "asdfghjkl".split(""),
+    ["enter", ..."yxcvbnm".split(""), "back"],
+  ];
+  const RANK = { absent: 1, present: 2, correct: 3 };
+
+  const boardEl = document.getElementById("board");
+  const kbEl = document.getElementById("keyboard");
+  const toastEl = document.getElementById("toast");
+  const tiles = [];
+  const keyEls = {};
+
+  let answer, guesses, current, over, busy, recent = [];
+
+  // ---------- build UI ----------
+  for (let r = 0; r < ROWS; r++) {
+    const row = document.createElement("div");
+    row.className = "row";
+    tiles.push([]);
+    for (let c = 0; c < COLS; c++) {
+      const t = document.createElement("div");
+      t.className = "tile";
+      row.appendChild(t);
+      tiles[r].push(t);
+    }
+    boardEl.appendChild(row);
+  }
+
+  for (const keys of LAYOUT) {
+    const row = document.createElement("div");
+    row.className = "krow";
+    for (const k of keys) {
+      const b = document.createElement("button");
+      b.className = "key";
+      b.dataset.key = k;
+      if (k === "enter") { b.textContent = "Enter"; b.classList.add("wide"); }
+      else if (k === "back") { b.textContent = "⌫"; b.classList.add("wide"); b.setAttribute("aria-label", "Löschen"); }
+      else { b.textContent = k; keyEls[k] = b; }
+      row.appendChild(b);
+    }
+    kbEl.appendChild(row);
+  }
+
+  // ---------- storage ----------
+  const STATS_KEY = "fb-stats";
+  const STATE_KEY = "fb-state";
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  let stats = load(STATS_KEY, { played: 0, wins: 0, streak: 0, best: 0, dist: [0, 0, 0, 0, 0, 0] });
+
+  function saveState() {
+    save(STATE_KEY, { answer, guesses, over, recent });
+  }
+
+  // ---------- game logic ----------
+  function evaluate(guess, target) {
+    const res = Array(COLS).fill("absent");
+    const counts = {};
+    for (let i = 0; i < COLS; i++) {
+      if (guess[i] === target[i]) res[i] = "correct";
+      else counts[target[i]] = (counts[target[i]] || 0) + 1;
+    }
+    for (let i = 0; i < COLS; i++) {
+      if (res[i] !== "correct" && counts[guess[i]] > 0) {
+        res[i] = "present";
+        counts[guess[i]]--;
+      }
+    }
+    return res;
+  }
+
+  function pickWord() {
+    const pool = SOLUTIONS.filter(w => !recent.includes(w));
+    const w = pool[Math.floor(Math.random() * pool.length)];
+    recent.push(w);
+    if (recent.length > 100) recent.shift();
+    return w;
+  }
+
+  function newGame() {
+    answer = pickWord();
+    guesses = [];
+    current = "";
+    over = false;
+    busy = false;
+    resetUI();
+    saveState();
+  }
+
+  function resetUI() {
+    for (const row of tiles) for (const t of row) { t.textContent = ""; t.className = "tile"; }
+    boardEl.querySelectorAll(".row").forEach(r => r.className = "row");
+    for (const k in keyEls) keyEls[k].className = "key";
+    closeOverlays();
+  }
+
+  function setKey(letter, state) {
+    const el = keyEls[letter];
+    const cur = ["correct", "present", "absent"].find(s => el.classList.contains(s));
+    if (!cur || RANK[state] > RANK[cur]) {
+      el.classList.remove("correct", "present", "absent");
+      el.classList.add(state);
+    }
+  }
+
+  function renderCurrent() {
+    const r = guesses.length;
+    for (let c = 0; c < COLS; c++) {
+      const t = tiles[r][c];
+      t.textContent = current[c] || "";
+      t.classList.toggle("filled", !!current[c]);
+    }
+  }
+
+  function paintRow(r, word, animate) {
+    const res = evaluate(word, answer);
+    tiles[r].forEach((t, i) => {
+      t.textContent = word[i];
+      const apply = () => { t.classList.add(res[i]); setKey(word[i], res[i]); };
+      if (animate) {
+        setTimeout(() => {
+          t.classList.add("flip");
+          setTimeout(apply, 250);
+        }, i * FLIP_MS);
+      } else apply();
+    });
+    return res;
+  }
+
+  function addLetter(l) {
+    if (over || busy || current.length >= COLS) return;
+    current += l;
+    renderCurrent();
+  }
+
+  function removeLetter() {
+    if (over || busy || !current.length) return;
+    current = current.slice(0, -1);
+    renderCurrent();
+  }
+
+  function submit() {
+    if (over || busy) return;
+    const rowEl = boardEl.children[guesses.length];
+    if (current.length < COLS) return reject(rowEl, "Zu wenige Buchstaben");
+    if (!ALLOWED.has(current)) return reject(rowEl, "Kein bekanntes Wort");
+
+    const word = current;
+    const r = guesses.length;
+    guesses.push(word);
+    current = "";
+    busy = true;
+    paintRow(r, word, true);
+
+    const won = word === answer;
+    const lost = !won && guesses.length === ROWS;
+    if (won || lost) { over = true; recordResult(won, guesses.length); }
+    saveState();
+
+    setTimeout(() => {
+      busy = false;
+      if (won) {
+        rowEl.classList.add("win");
+        toast(["Genial!", "Großartig!", "Super!", "Sehr gut!", "Gut gemacht!", "Puh, knapp!"][r]);
+        setTimeout(() => showEnd(true), 1400);
+      } else if (lost) {
+        setTimeout(() => showEnd(false), 400);
+      }
+    }, FLIP_MS * COLS + 200);
+  }
+
+  function reject(rowEl, msg) {
+    toast(msg);
+    rowEl.classList.remove("shake");
+    void rowEl.offsetWidth;
+    rowEl.classList.add("shake");
+  }
+
+  function recordResult(won, tries) {
+    stats.played++;
+    if (won) {
+      stats.wins++;
+      stats.streak++;
+      stats.best = Math.max(stats.best, stats.streak);
+      stats.dist[tries - 1]++;
+    } else {
+      stats.streak = 0;
+    }
+    stats.lastTries = won ? tries : 0;
+    save(STATS_KEY, stats);
+  }
+
+  // ---------- dialogs ----------
+  let toastTimer;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1500);
+  }
+
+  function renderStats(statsEl, distEl, highlight) {
+    const pct = stats.played ? Math.round((stats.wins / stats.played) * 100) : 0;
+    statsEl.innerHTML = [
+      [stats.played, "Gespielt"], [pct, "% Gewonnen"],
+      [stats.streak, "Serie"], [stats.best, "Beste Serie"],
+    ].map(([n, l]) => `<div><strong>${n}</strong><span>${l}</span></div>`).join("");
+    const max = Math.max(1, ...stats.dist);
+    distEl.innerHTML = stats.dist.map((n, i) =>
+      `<div class="bar-row"><span>${i + 1}</span><div class="bar${highlight === i + 1 ? " hl" : ""}" style="width:${Math.max(8, (n / max) * 100)}%">${n}</div></div>`
+    ).join("");
+  }
+
+  function showEnd(won) {
+    document.getElementById("endTitle").textContent = won ? "Gewonnen! 🎉" : "Leider verloren";
+    document.getElementById("endWord").textContent = answer;
+    renderStats(document.getElementById("endStats"), document.getElementById("endDist"), won ? guesses.length : 0);
+    document.getElementById("endOverlay").classList.add("show");
+  }
+
+  function closeOverlays() {
+    document.querySelectorAll(".overlay").forEach(o => o.classList.remove("show"));
+  }
+  const anyOverlay = () => !!document.querySelector(".overlay.show");
+
+  document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", closeOverlays));
+  document.querySelectorAll(".overlay").forEach(o => o.addEventListener("click", e => {
+    if (e.target === o) closeOverlays();
+  }));
+  document.getElementById("againBtn").addEventListener("click", newGame);
+  document.getElementById("newBtn").addEventListener("click", e => {
+    e.currentTarget.blur();
+    if (!over && guesses.length > 0) recordResult(false, 0); // aufgegeben
+    newGame();
+  });
+  document.getElementById("statsBtn").addEventListener("click", e => {
+    e.currentTarget.blur();
+    renderStats(document.getElementById("statsStats"), document.getElementById("statsDist"), 0);
+    document.getElementById("statsOverlay").classList.add("show");
+  });
+  document.getElementById("helpBtn").addEventListener("click", e => {
+    e.currentTarget.blur();
+    document.getElementById("helpOverlay").classList.add("show");
+  });
+
+  // ---------- input ----------
+  function handle(key) {
+    if (key === "enter") submit();
+    else if (key === "back") removeLetter();
+    else if (/^[a-z]$/.test(key)) addLetter(key);
+  }
+
+  kbEl.addEventListener("click", e => {
+    const b = e.target.closest(".key");
+    if (b) { b.blur(); handle(b.dataset.key); }
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (anyOverlay()) {
+      if (e.key === "Escape") closeOverlays();
+      else if (e.key === "Enter" && document.getElementById("endOverlay").classList.contains("show")) newGame();
+      return;
+    }
+    if (e.key === "Enter") { e.preventDefault(); handle("enter"); }
+    else if (e.key === "Backspace") handle("back");
+    else handle(e.key.toLowerCase());
+  });
+
+  // ---------- start ----------
+  const saved = load(STATE_KEY, null);
+  if (saved && SOLUTIONS.includes(saved.answer) && Array.isArray(saved.guesses)) {
+    answer = saved.answer;
+    guesses = saved.guesses.filter(g => ALLOWED.has(g)).slice(0, ROWS);
+    recent = saved.recent || [answer];
+    over = !!saved.over;
+    current = "";
+    busy = false;
+    guesses.forEach((g, r) => paintRow(r, g, false));
+    if (over) showEnd(guesses[guesses.length - 1] === answer);
+  } else {
+    newGame();
+    if (!localStorage.getItem(STATS_KEY)) document.getElementById("helpOverlay").classList.add("show");
+  }
+})();
+</script>
+</body>
+</html>
